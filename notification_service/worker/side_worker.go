@@ -2,11 +2,14 @@ package worker
 
 import (
 	"context"
+	"time"
+	"fmt"
 	"log"
 	"notification-service/redis"
+	"strconv"
 	"strings"
 )
-
+var ctx = context.Background()
 type SideWorker struct {
 	rdb *redis.RedisClient
 }
@@ -16,37 +19,30 @@ func NewSideWorker(rdb *redis.RedisClient) *SideWorker {
 }
 
 func (sw *SideWorker) Start() {
-	log.Println("Side worker started, listening for expired keys...")
+	log.Println("Side worker started...")
+	
+	ticker := time.NewTicker(50 * time.Second)
+	for range ticker.C {
+		sw.flushAllTempKeys()
+	}
+}
 
-	pubsub := sw.rdb.Client().PSubscribe(context.Background(), "__keyevent@0__:expired")
-	defer pubsub.Close()
-
-	for msg := range pubsub.Channel() {
-		key := msg.Payload
-
-		if !strings.HasPrefix(key, "temp:likes:") {
-			continue
-		}
-		if !strings.HasSuffix(key, ":timer") {
-			continue
-		}
-
-		log.Printf("Side worker → timer expired: %s\n", key)
-
-		if err := sw.rdb.MoveToMainCounter(key); err != nil {
-			log.Printf("Side worker error: %v\n", err)
-			continue
-		}
-
-		likedTo, postID := ParseKeyParts(key)
-
-		mainCount, err := sw.rdb.GetMainLikes(likedTo, postID)
+func (sw *SideWorker) flushAllTempKeys() {
+	keys, _ := sw.rdb.Client().Keys(ctx, "temp:likes:*").Result()
+	for _, key := range keys {
+		val, err := sw.rdb.Client().GetDel(ctx, key).Result()
 		if err != nil {
-			log.Printf("Side worker error getting main likes: %v\n", err)
 			continue
 		}
-
-		log.Printf("NOTIFICATION → user %s got %d total likes on post %s\n",
-			likedTo, mainCount, postID)
+		count, _ := strconv.ParseInt(val, 10, 64)
+		parts := strings.Split(key, ":")
+		if len(parts) != 4 {
+			continue
+		}
+		likedTo := parts[2]
+		postID := parts[3]
+		mainKey := fmt.Sprintf("likes:%s:%s", likedTo, postID)
+		sw.rdb.Client().IncrBy(ctx, mainKey, count)
+		log.Printf("NOTIFICATION → user %s got %d new likes on post %s\n", likedTo, count, postID)
 	}
 }

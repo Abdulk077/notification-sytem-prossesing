@@ -6,6 +6,7 @@ import (
 	"log"
 	"notification-service/worker"
 	"time"
+	"notification-service/models"
 
 	kafka "github.com/segmentio/kafka-go"
 )
@@ -20,15 +21,14 @@ func NewConsumer(wp *worker.WorkerPool) *Consumer {
 		Brokers:        []string{"localhost:9092"},
 		Topic:          "social_likes",
 		GroupID:        "notification-service",
-		MinBytes:       1e6,
-		MaxBytes:       10e6,
+		MinBytes:       1,
+		MaxBytes:       20e6,
 		MaxWait:        10 * time.Millisecond,
 		CommitInterval: time.Second,
 	})
 
 	return &Consumer{reader: reader, wp: wp}
 }
-
 func (c *Consumer) Start() error {
 	log.Println("Consumer started, reading from social_likes...")
 
@@ -39,7 +39,7 @@ func (c *Consumer) Start() error {
 			continue
 		}
 
-		var event worker.Event
+		var event models.Event
 		if err := json.Unmarshal(msg.Value, &event); err != nil {
 			continue
 		}

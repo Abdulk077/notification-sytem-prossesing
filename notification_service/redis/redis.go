@@ -1,20 +1,37 @@
 package redis
-
 import (
 	"context"
 	"fmt"
 	"log"
 	"strconv"
 	"strings"
+	"notification-service/models"
 
 	goredis "github.com/redis/go-redis/v9"
 )
-
+type Event struct {
+	EventID   string `json:"event_id"`
+	EventType string `json:"event_type"`
+	Version   string `json:"version"`
+	Timestamp string `json:"timestamp"`
+	PostID    string `json:"post_id"`
+	LikedBy   string `json:"liked_by"`
+	LikedTo   string `json:"liked_to"`
+}
 var ctx = context.Background()
 
 type RedisClient struct {
 	client *goredis.Client
 }
+var batchScript = goredis.NewScript(`
+	for i = 1, #KEYS, 2 do
+		local n = redis.call('INCR', KEYS[i])
+		if n == 1 then
+			redis.call('SET', KEYS[i+1], '1', 'EX', 60)
+		end
+	end
+	return 1
+`)
 
 func NewRedisClient() *RedisClient {
 	client := goredis.NewClient(&goredis.Options{
@@ -91,6 +108,14 @@ func (r *RedisClient) MoveToMainCounter(timerKey string) error {
 	return err
 }
 
+func (r *RedisClient) IncrTempLikesBatch(events []models.Event) error {
+	keys := make([]string, 0, len(events)*2)
+	for _, e := range events {
+		keys = append(keys, TempKey(e.LikedTo, e.PostID))
+		keys = append(keys, TimerKey(e.LikedTo, e.PostID))
+	}
+	return batchScript.Run(ctx, r.client, keys).Err()
+}
 func (r *RedisClient) GetMainLikes(likedTo, postID string) (int64, error) {
 	key := MainKey(likedTo, postID)
 	return r.client.Get(ctx, key).Int64()
