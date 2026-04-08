@@ -21,7 +21,7 @@ func NewSideWorker(rdb *redis.RedisClient) *SideWorker {
 func (sw *SideWorker) Start() {
 	log.Println("Side worker started...")
 	
-	ticker := time.NewTicker(50 * time.Second)
+	ticker := time.NewTicker(20 * time.Second)
 	for range ticker.C {
 		sw.flushAllTempKeys()
 	}

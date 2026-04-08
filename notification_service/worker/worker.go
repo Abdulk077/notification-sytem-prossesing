@@ -21,7 +21,7 @@ func NewWorkerPool(numWorkers int, rdb *redis.RedisClient) *WorkerPool {
 	return &WorkerPool{
 		numWorkers: numWorkers,
 	//	batch : make([]Event, 0, 100),
-		jobs:       make(chan models.Event, 10000),
+		jobs:       make(chan models.Event, 100000),
 		rdb:        rdb,
 	}
 }
@@ -38,7 +38,7 @@ func (wp *WorkerPool) Submit(event models.Event) {
 }
 
 func (wp *WorkerPool) runWorker(id int) {
-	batch := make([]models.Event, 0, 100)
+	batch := make([]models.Event, 0, 1000000)
 	ticker := time.NewTicker(1 * time.Millisecond)
 	defer ticker.Stop()
 

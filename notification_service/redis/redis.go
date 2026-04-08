@@ -24,10 +24,10 @@ type RedisClient struct {
 	client *goredis.Client
 }
 var batchScript = goredis.NewScript(`
-	for i = 1, #KEYS, 2 do
+	for i = 1, #KEYS, 1 do
 		local n = redis.call('INCR', KEYS[i])
 		if n == 1 then
-			redis.call('SET', KEYS[i+1], '1', 'EX', 60)
+			redis.call('SET', KEYS[i], '1', 'EX', 60)
 		end
 	end
 	return 1
@@ -109,10 +109,10 @@ func (r *RedisClient) MoveToMainCounter(timerKey string) error {
 }
 
 func (r *RedisClient) IncrTempLikesBatch(events []models.Event) error {
-	keys := make([]string, 0, len(events)*2)
+	keys := make([]string, 0, len(events))
 	for _, e := range events {
 		keys = append(keys, TempKey(e.LikedTo, e.PostID))
-		keys = append(keys, TimerKey(e.LikedTo, e.PostID))
+	//	keys = append(keys, TimerKey(e.LikedTo, e.PostID))
 	}
 	return batchScript.Run(ctx, r.client, keys).Err()
 }
